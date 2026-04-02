@@ -1,5 +1,5 @@
 export default async function handler(req, res) {
-  // Add CORS headers to allow requests from Horizons
+  // Add CORS headers
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
@@ -8,31 +8,39 @@ export default async function handler(req, res) {
     'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
   );
 
-  // Handle preflight requests
   if (req.method === 'OPTIONS') {
     res.status(200).end();
     return;
   }
 
-  // Only allow POST requests
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
   const { message } = req.body;
 
-  // Check if message exists
   if (!message) {
     return res.status(400).json({ error: 'Message is required' });
   }
 
+  // DEBUG: Check if API key exists
+  const apiKey = process.env.OPENAI_API_KEY;
+  console.log('API Key exists:', !!apiKey);
+  console.log('API Key length:', apiKey ? apiKey.length : 0);
+
+  if (!apiKey) {
+    return res.status(500).json({ 
+      error: 'OpenAI API key is not configured in environment variables',
+      debug: 'OPENAI_API_KEY is undefined'
+    });
+  }
+
   try {
-    // Call OpenAI API securely (API key is in environment variable)
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+        'Authorization': `Bearer ${apiKey}`
       },
       body: JSON.stringify({
         model: 'gpt-3.5-turbo',
@@ -52,12 +60,10 @@ export default async function handler(req, res) {
 
     const data = await response.json();
 
-    // Check if OpenAI returned an error
     if (!response.ok) {
       return res.status(response.status).json({ error: data.error?.message || 'OpenAI API error' });
     }
 
-    // Return the AI response
     const aiMessage = data.choices[0].message.content;
     return res.status(200).json({ reply: aiMessage });
 
@@ -66,3 +72,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to process request' });
   }
 }
+
